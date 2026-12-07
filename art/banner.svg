@@ -44,7 +44,7 @@
   <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
     <text x="72" y="200" font-size="58" font-weight="800" fill="#ffffff" letter-spacing="-1">Laravel Couriers EG</text>
     <text x="74" y="246" font-size="23" fill="#c9d6e3">Every courier that delivers in Egypt, behind one interface.</text>
-    <text x="74" y="282" font-size="22" fill="#8fa3b8" direction="rtl" unicode-bidi="plaintext">كل شركات الشحن في مصر من واجهة واحدة</text>
+    <text x="74" y="282" font-size="22" fill="#8fa3b8">كل شركات الشحن في مصر من واجهة واحدة</text>
     <g font-size="15" font-weight="600">
       <rect x="72" y="314" width="138" height="34" rx="17" fill="#ffffff" fill-opacity="0.08"/>
       <text x="141" y="336" text-anchor="middle" fill="#ffc857">Smart routing</text>
