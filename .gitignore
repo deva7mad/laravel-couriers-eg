@@ -1,0 +1,7 @@
+/vendor
+/.idea
+.DS_Store
+composer.lock
+build/
+.phpunit.cache/
+.phpunit.cache/

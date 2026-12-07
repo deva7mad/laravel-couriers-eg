@@ -1,0 +1,63 @@
+{
+    "name": "deva7mad/laravel-couriers-eg",
+    "description": "Egyptian couriers for Laravel: Bosta, J&T Express, SideUp, Aramex, Mylerz, ShipBlu and Turbo behind one interface. Book, label, track, cancel, webhooks, pickups and contract rate cards.",
+    "type": "library",
+    "keywords": [
+        "laravel",
+        "shipping",
+        "couriers",
+        "egypt",
+        "bosta",
+        "jnt",
+        "sideup",
+        "aramex",
+        "mylerz",
+        "shipblu"
+    ],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Ahmad Elkenany",
+            "email": "dev.elknany@gmail.com",
+            "role": "Software Engineer"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "illuminate/contracts": "^11.0|^12.0|^13.0",
+        "illuminate/http": "^11.0|^12.0|^13.0",
+        "illuminate/support": "^11.0|^12.0|^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^9.0|^10.0|^11.0",
+        "phpunit/phpunit": "^10.5|^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Deva7mad\\LaravelCouriersEg\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Deva7mad\\LaravelCouriersEg\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Deva7mad\\LaravelCouriersEg\\CouriersEgServiceProvider"
+            ],
+            "aliases": {
+                "Couriers": "Deva7mad\\LaravelCouriersEg\\Facades\\Couriers"
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

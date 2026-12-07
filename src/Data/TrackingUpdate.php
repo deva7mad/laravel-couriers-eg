@@ -1,0 +1,26 @@
+<?php
+
+namespace Deva7mad\LaravelCouriersEg\Data;
+
+use Carbon\CarbonImmutable;
+use Deva7mad\LaravelCouriersEg\Enums\TrackingStatus;
+
+/**
+ * One status a carrier reported, from a webhook or a tracking call. `carrierStatus` is the raw code
+ * as the carrier sent it (kept for the record and the admin); `status` is our mapping of it.
+ */
+final readonly class TrackingUpdate
+{
+    public function __construct(
+        public string $trackingNumber,
+        public string $carrierStatus,
+        public TrackingStatus $status,
+        public ?CarbonImmutable $occurredAt = null,
+        /**
+         * What makes this update unique at the carrier, for idempotency: the carrier's event id when it
+         * sends one, else what the adapter documents as the next best thing (tracking + status + time).
+         */
+        public ?string $eventKey = null,
+        public ?string $note = null,
+    ) {}
+}
