@@ -53,8 +53,10 @@ class CouriersEgServiceProvider extends ServiceProvider
                 ->name('couriers-eg.webhook');
         }
 
+        // registered outside the console too, so Artisan::call('couriers:statuses') works from a request or a job
+        $this->commands([StatusesCommand::class]);
+
         if ($this->app->runningInConsole()) {
-            $this->commands([StatusesCommand::class]);
             $this->publishes([__DIR__.'/../config/couriers-eg.php' => config_path('couriers-eg.php')], 'couriers-eg-config');
             $this->publishes([__DIR__.'/../lang' => $this->app->langPath('vendor/couriers-eg')], 'couriers-eg-lang');
         }

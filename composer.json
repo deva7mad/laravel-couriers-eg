@@ -1,6 +1,6 @@
 {
     "name": "deva7mad/laravel-couriers-eg",
-    "description": "Egyptian couriers for Laravel: Bosta, J&T Express, SideUp, Aramex, Mylerz, ShipBlu and Turbo behind one interface. Book, label, track, cancel, webhooks, pickups and contract rate cards.",
+    "description": "Couriers that deliver in Egypt behind one Laravel interface: Bosta, J&T, SideUp, Fincart, Speedaf, iMile, Naqel, DHL, FedEx, UPS, Aramex and more. Smart routing with fallback, config-only carriers, status learning, rate cards, signed webhooks.",
     "type": "library",
     "keywords": [
         "laravel",
@@ -10,6 +10,12 @@
         "bosta",
         "jnt",
         "sideup",
+        "fincart",
+        "speedaf",
+        "imile",
+        "dhl",
+        "fedex",
+        "ups",
         "aramex",
         "mylerz",
         "shipblu"
