@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="art/banner.svg" alt="Laravel Couriers EG: every courier that delivers in Egypt, behind one interface" width="100%">
+  <img src="art/banner.svg?v=2" alt="Laravel Couriers EG: every courier that delivers in Egypt, behind one interface" width="100%">
 </p>
 
 <p align="center">
