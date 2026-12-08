@@ -9,6 +9,7 @@ use Deva7mad\LaravelCouriersEg\Enums\ShipmentKind;
 use Deva7mad\LaravelCouriersEg\Money;
 use Deva7mad\LaravelCouriersEg\Pricing\BostaRateCard;
 use Deva7mad\LaravelCouriersEg\Pricing\JntRateCard;
+use Deva7mad\LaravelCouriersEg\Pricing\RateCard;
 use Deva7mad\LaravelCouriersEg\Pricing\SideUpRateCard;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -108,6 +109,21 @@ class RateCardTest extends TestCase
     {
         $this->assertTrue($this->jnt()->quote($this->parcel(Governorate::Cairo, weightKnown: false))->estimated);
         $this->assertFalse($this->jnt()->quote($this->parcel(Governorate::Cairo))->estimated);
+    }
+
+    public function test_a_towns_box_with_arabic_names_keeps_one_zone_per_line(): void
+    {
+        // "الشمالي" holds the byte 0x85 ("م" is D9 85): a byte-mode \R used to cut the line there
+        $text = "2: Borg El Arab, برج العرب, Obour, العبور، الخانكة\n6: North Coast, الساحل الشمالي\r\n7: Sharm El Sheikh, شرم الشيخ";
+
+        $zones = RateCard::parseCityZones($text);
+
+        $this->assertSame([
+            ['zone' => '2', 'names' => ['Borg El Arab', 'برج العرب', 'Obour', 'العبور', 'الخانكة']],
+            ['zone' => '6', 'names' => ['North Coast', 'الساحل الشمالي']],
+            ['zone' => '7', 'names' => ['Sharm El Sheikh', 'شرم الشيخ']],
+        ], $zones);
+        $this->assertSame($zones, RateCard::parseCityZones(RateCard::formatCityZones($zones)));
     }
 
     public function test_sideup_prices_each_courier_with_vat_and_free_cod_under_its_threshold(): void
