@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://packagist.org/packages/deva7mad/laravel-couriers-eg"><img src="https://img.shields.io/packagist/v/deva7mad/laravel-couriers-eg?style=flat-square&label=packagist&color=ff7a45" alt="Latest version"></a>
   <a href="https://packagist.org/packages/deva7mad/laravel-couriers-eg"><img src="https://img.shields.io/packagist/dt/deva7mad/laravel-couriers-eg?style=flat-square&color=132f4c" alt="Total downloads"></a>
+  <a href="https://github.com/deva7mad/laravel-couriers-eg/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/deva7mad/laravel-couriers-eg/tests.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
   <img src="https://img.shields.io/packagist/dependency-v/deva7mad/laravel-couriers-eg/php?style=flat-square&color=777bb4" alt="PHP version">
   <img src="https://img.shields.io/badge/laravel-11%20%7C%2012%20%7C%2013-ff2d20?style=flat-square" alt="Laravel 11, 12, 13">
   <a href="LICENSE"><img src="https://img.shields.io/packagist/l/deva7mad/laravel-couriers-eg?style=flat-square&color=0b7a4b" alt="License"></a>
