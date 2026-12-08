@@ -119,17 +119,20 @@ abstract class RateCard
     /**
      * A towns text box (for an admin form), one zone per line: "2: Obour, العبور, Badr".
      *
+     * Both splits run in UTF-8 mode: in byte mode `\R` also matches the byte 0x85, which sits inside
+     * Arabic letters such as "م" (D9 85), and cut lines there.
+     *
      * @return list<array{zone: string, names: list<string>}>
      */
     public static function parseCityZones(string $text): array
     {
         $rows = [];
-        foreach (preg_split('/\R/', $text) as $line) {
+        foreach (preg_split('/\R/u', $text) ?: [] as $line) {
             if (! str_contains($line, ':')) {
                 continue;
             }
             [$zone, $names] = array_map('trim', explode(':', $line, 2));
-            $names = array_values(array_filter(array_map('trim', preg_split('/[,،]/u', $names))));
+            $names = array_values(array_filter(array_map('trim', preg_split('/[,،]/u', $names) ?: [])));
             if ($zone !== '' && $names !== []) {
                 $rows[] = ['zone' => $zone, 'names' => $names];
             }
