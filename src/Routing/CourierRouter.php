@@ -43,7 +43,7 @@ class CourierRouter
         $this->strategy = Strategy::tryFrom((string) $config->get('couriers-eg.routing.strategy', 'cheapest')) ?? Strategy::Cheapest;
     }
 
-    /** @param  list<Carrier|string>  $carriers  the candidates, in your order of preference */
+    /** @param  array<Carrier|string>  $carriers  the candidates, in your order of preference */
     public function using(array $carriers): static
     {
         $copy = clone $this;
@@ -207,7 +207,7 @@ class CourierRouter
 
     private static function total(?Quote $quote): int
     {
-        return $quote?->total()?->minor ?? PHP_INT_MAX;
+        return $quote?->total()->minor ?? PHP_INT_MAX;
     }
 
     private function isCoolingDown(string $carrier): bool

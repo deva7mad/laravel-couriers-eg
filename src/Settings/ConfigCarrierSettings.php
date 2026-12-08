@@ -33,7 +33,7 @@ class ConfigCarrierSettings implements CarrierSettings
     public function environment(string $carrier): string
     {
         $wantsProduction = $this->config->get("couriers-eg.carriers.{$carrier}.mode") === 'production';
-        $allowed = $this->app->isProduction() || ! $this->config->get('couriers-eg.sandbox_outside_production', true);
+        $allowed = $this->app->environment('production') || ! $this->config->get('couriers-eg.sandbox_outside_production', true);
 
         return $wantsProduction && $allowed ? 'production' : 'sandbox';
     }

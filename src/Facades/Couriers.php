@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static bool supports(string $name)
  * @method static list<string> names()
  * @method static string environment(\Deva7mad\LaravelCouriersEg\Enums\Carrier|string $carrier)
- * @method static \Deva7mad\LaravelCouriersEg\Routing\CourierRouter router(?array $carriers = null)
+ * @method static \Deva7mad\LaravelCouriersEg\Routing\CourierRouter router(list<\Deva7mad\LaravelCouriersEg\Enums\Carrier|string>|null $carriers = null)
  * @method static mixed withReference(int|string|null $reference, callable $call)
  *
  * @see CarrierManager
