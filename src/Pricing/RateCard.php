@@ -20,7 +20,7 @@ use Deva7mad\LaravelCouriersEg\Enums\Carrier;
  */
 abstract class RateCard
 {
-    /** @param  array{rates: array<string, mixed>, fees: array<string, int|float|string>, zones: array<string, ?string>, city_zones: list<array{zone: string, names: list<string>}>}  $card */
+    /** @param  array{rates?: array<string, mixed>, fees?: array<string, int|float|string>, zones?: array<string, ?string>, city_zones?: list<array{zone: string, names: list<string>}>}  $card */
     public function __construct(protected readonly array $card) {}
 
     /** @return list<string> the zone ids this contract has, in order */

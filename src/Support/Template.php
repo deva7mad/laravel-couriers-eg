@@ -14,6 +14,7 @@ use Deva7mad\LaravelCouriersEg\Money;
 final class Template
 {
     /**
+     * @param  array<mixed>  $template
      * @param  array<string, mixed>  $context
      * @return array<mixed>
      */
@@ -44,7 +45,11 @@ final class Template
         }, $template);
     }
 
-    /** A path template: every placeholder URL-encoded. @param  array<string, mixed>  $context */
+    /**
+     * A path template: every placeholder URL-encoded.
+     *
+     * @param  array<string, mixed>  $context
+     */
     public static function path(string $template, array $context): string
     {
         return (string) preg_replace_callback('/\{([\w.]+)\}/', fn (array $m) => rawurlencode((string) self::lookup($context, $m[1])), $template);

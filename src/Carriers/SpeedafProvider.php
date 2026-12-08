@@ -133,7 +133,7 @@ class SpeedafProvider extends CarrierProvider
             'waybillNoList' => [$trackingNumber],
             'labelType' => (int) ($this->optional('label_type') ?? self::DEFAULT_LABEL_TYPE),
         ]);
-        $label = collect($data['orderLabels'] ?? [])->firstWhere('waybillNo', $trackingNumber) ?? ($data['orderLabels'][0] ?? []);
+        $label = collect((array) ($data['orderLabels'] ?? []))->firstWhere('waybillNo', $trackingNumber) ?? ($data['orderLabels'][0] ?? []);
 
         $pdf = base64_decode((string) ($label['labelBase64'] ?? ''), true);
         if ($pdf !== false && $pdf !== '') {
@@ -151,7 +151,7 @@ class SpeedafProvider extends CarrierProvider
     {
         $data = $this->call('track', 'open-api/express/track/query', ['mailNoList' => [$trackingNumber]]);
         $waybill = collect($data)->firstWhere('mailNo', $trackingNumber) ?? ($data[0] ?? []);
-        $latest = collect($waybill['tracks'] ?? [])->sortByDesc('time')->first();
+        $latest = collect((array) ($waybill['tracks'] ?? []))->sortByDesc('time')->first();
         if ($latest === null) {
             return new TrackingUpdate($trackingNumber, '', TrackingStatus::Created);
         }

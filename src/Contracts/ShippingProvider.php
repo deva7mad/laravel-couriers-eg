@@ -70,7 +70,7 @@ interface ShippingProvider
      * The explicit mapping from the carrier's status codes to ours: every code its docs list, and
      * nothing guessed. A code missing here maps to TrackingStatus::Unknown and is flagged.
      *
-     * @return array<string, TrackingStatus>
+     * @return array<array-key, TrackingStatus>  carrier code => status (numeric codes such as "10" become int keys; lookups cast to string)
      */
     public static function statusMap(): array;
 }

@@ -16,7 +16,7 @@ final readonly class ShipmentRequest
 {
     /**
      * @param  string  $reference  your order number: the carrier's "business reference"
-     * @param  list<string>  $photoUrls
+     * @param  array<string>  $photoUrls
      */
     public function __construct(
         public string $reference,

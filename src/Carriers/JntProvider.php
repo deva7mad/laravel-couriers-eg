@@ -113,7 +113,7 @@ class JntProvider extends CarrierProvider
     public function track(string $trackingNumber, ?string $externalId): TrackingUpdate
     {
         $response = $this->call('track', 'logistics/trace', ['billCodes' => $trackingNumber]);
-        $latest = collect($response->json('data.0.details') ?? [])->sortByDesc('scanTime')->first();
+        $latest = collect((array) ($response->json('data.0.details') ?? []))->sortByDesc('scanTime')->first();
         if ($latest === null) {
             return new TrackingUpdate($trackingNumber, '', TrackingStatus::Created);
         }
@@ -147,7 +147,7 @@ class JntProvider extends CarrierProvider
             return [];
         }
 
-        return collect($content['details'] ?? [])->sortBy('scanTime')->map(fn (array $scan) => $this->update($billCode, $scan))->values()->all();
+        return collect((array) ($content['details'] ?? []))->sortBy('scanTime')->map(fn (array $scan) => $this->update($billCode, $scan))->values()->all();
     }
 
     /** J&T's push protocol expects exactly this reply (logistics/statusFeedback). */

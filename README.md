@@ -412,7 +412,8 @@ php artisan vendor:publish --tag=couriers-eg-lang
 ## 🧪 Testing
 
 ```bash
-composer test
+composer test                  # unit tests
+vendor/bin/phpstan analyse     # static analysis (level 6)
 ```
 
 170 tests cover the carrier adapters against their carriers' documented payloads, the rate-card arithmetic, routing, config-only carriers, webhooks and status learning.
