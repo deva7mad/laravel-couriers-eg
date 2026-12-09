@@ -22,5 +22,7 @@ final readonly class TrackingUpdate
          */
         public ?string $eventKey = null,
         public ?string $note = null,
+        /** Where the parcel was when it happened, as the carrier names it (a hub: "Domiatta Hub"), when it says. */
+        public ?string $location = null,
     ) {}
 }

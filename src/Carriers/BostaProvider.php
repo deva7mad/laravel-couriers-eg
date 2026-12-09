@@ -4,6 +4,7 @@ namespace Deva7mad\LaravelCouriersEg\Carriers;
 
 use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\Contracts\SchedulesPickups;
+use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
 use Deva7mad\LaravelCouriersEg\Data\PickupRequest;
 use Deva7mad\LaravelCouriersEg\Data\PickupState;
@@ -40,7 +41,7 @@ use Illuminate\Support\Facades\Cache;
  * and the town the shopper typed is matched to that city's districts (GET /cities/{cityId}/districts,
  * Arabic or English, cached a day); unmatched, it goes as `districtName` with the `cityId`.
  */
-class BostaProvider extends CarrierProvider implements SchedulesPickups
+class BostaProvider extends CarrierProvider implements SchedulesPickups, TracksHistory
 {
     /** A pickup request's `state` (GET /pickups/{id}) that still means a visit to come; anything else in PICKUP_DONE or PICKUP_OFF ends it. */
     private const PICKUP_DONE = ['Picked up', 'Picked Up', 'Received at warehouse'];
@@ -152,6 +153,74 @@ class BostaProvider extends CarrierProvider implements SchedulesPickups
         $code = $response->json('data.state.code') ?? $response->json('state.code');
 
         return new TrackingUpdate($trackingNumber, (string) $code, self::mapStatus($code));
+    }
+
+    /**
+     * The same GET /deliveries/business/{trackingNumber}, read for the whole route. `log` records every change
+     * to the delivery; the ones that move `state_code` are the route, at the time of the change, with the hub
+     * when the change names one (`state_receivedAtWarehouse_warehouse`, else the hub that scanned it). Without
+     * a log, the done steps of `timeline` (code and date, no hub). The current `state` closes the list when the
+     * route doesn't already end on it, so the last entry is always where the parcel is now.
+     */
+    public function history(string $trackingNumber, ?string $externalId): array
+    {
+        $response = $this->http->send($this->carrier, 'track', 'GET', $this->url('deliveries/business/'.rawurlencode($trackingNumber)), $this->auth(...));
+        if ($response->failed()) {
+            throw $this->refused($response, 'track');
+        }
+        $data = (array) ($response->json('data') ?? $response->json());
+        $route = [];
+        foreach ((array) ($data['log'] ?? []) as $entry) {
+            $actions = is_array($entry) && is_array($entry['actionsList'] ?? null) ? $entry['actionsList'] : [];
+            $code = $actions['state_code']['after'] ?? null;
+            if (is_int($code) || is_string($code)) {
+                $route[] = $this->routeStep($trackingNumber, (string) $code, $entry['time'] ?? null, self::hubIn($actions));
+            }
+        }
+        if ($route === []) {
+            foreach ((array) ($data['timeline'] ?? []) as $step) {
+                if (is_array($step) && ($step['done'] ?? false) && isset($step['code'], $step['date'])) {
+                    $route[] = $this->routeStep($trackingNumber, (string) $step['code'], $step['date'], null);
+                }
+            }
+        }
+        $current = $data['state']['code'] ?? null;
+        $last = $route === [] ? null : $route[array_key_last($route)];
+        if ((is_int($current) || is_string($current)) && $last?->carrierStatus !== (string) $current) {
+            $warehouse = $data['state']['receivedAtWarehouse'] ?? null;
+            $route[] = $this->routeStep($trackingNumber, (string) $current, null, is_array($warehouse) ? self::hubName($warehouse['warehouse'] ?? null) : null);
+        }
+
+        return $route;
+    }
+
+    private function routeStep(string $trackingNumber, string $code, mixed $time, ?string $hub): TrackingUpdate
+    {
+        try {
+            $at = is_string($time) && $time !== '' ? CarbonImmutable::parse($time) : null;
+        } catch (\Throwable) {
+            $at = null;
+        }
+
+        return new TrackingUpdate($trackingNumber, $code, self::mapStatus($code), $at, implode(':', [$trackingNumber, $code, $at?->getTimestampMs() ?? '']), null, $hub);
+    }
+
+    /**
+     * The hub a log entry names: where the parcel was received, else the hub that scanned it.
+     *
+     * @param  array<string, mixed>  $actions  the entry's `actionsList`
+     */
+    private static function hubIn(array $actions): ?string
+    {
+        return self::hubName($actions['state_receivedAtWarehouse_warehouse']['after'] ?? null)
+            ?? self::hubName($actions['lastScannedHub']['after'] ?? null);
+    }
+
+    private static function hubName(mixed $hub): ?string
+    {
+        $name = is_array($hub) ? ($hub['name'] ?? $hub['nameAr'] ?? null) : null;
+
+        return is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 120) : null;
     }
 
     public function cancel(string $trackingNumber, ?string $externalId): void
