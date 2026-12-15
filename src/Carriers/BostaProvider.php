@@ -213,6 +213,13 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
             $warehouse = $data['state']['receivedAtWarehouse'] ?? null;
             $route[] = $this->routeStep($trackingNumber, (string) $current, null, is_array($warehouse) ? self::hubName($warehouse['warehouse'] ?? null) : null);
         }
+        // where the parcel is now carries what Bosta charges for it so far, as track() does
+        $fees = $data['shipmentFees'] ?? null;
+        if ($route !== [] && is_numeric($fees)) {
+            $now = array_pop($route);
+            $route[] = new TrackingUpdate($now->trackingNumber, $now->carrierStatus, $now->status, $now->occurredAt, $now->eventKey, $now->note, $now->location,
+                Money::fromDecimal((string) round((float) $fees, 2), 'EGP'));
+        }
 
         return $route;
     }

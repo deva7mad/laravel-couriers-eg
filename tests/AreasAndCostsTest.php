@@ -60,6 +60,9 @@ class AreasAndCostsTest extends TestCase
 
         $this->assertSame(6395, Couriers::carrier('bosta')->track('111', null)->cost?->minor);
         $this->assertNull(Couriers::carrier('bosta')->track('222', null)->cost);
+        // the whole route (TracksHistory) carries it on where the parcel is now
+        $route = Couriers::carrier('bosta')->history('111', null);
+        $this->assertSame(6395, $route[array_key_last($route)]->cost?->minor);
     }
 
     public function test_sideup_lists_areas_and_books_a_resolved_one_as_is(): void
