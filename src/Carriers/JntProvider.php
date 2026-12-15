@@ -3,11 +3,14 @@
 namespace Deva7mad\LaravelCouriersEg\Carriers;
 
 use Carbon\CarbonImmutable;
+use Deva7mad\LaravelCouriersEg\Contracts\ReportsCosts;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
 use Deva7mad\LaravelCouriersEg\Data\ShippingLabel;
 use Deva7mad\LaravelCouriersEg\Data\TrackingUpdate;
 use Deva7mad\LaravelCouriersEg\Enums\TrackingStatus;
+use Deva7mad\LaravelCouriersEg\Exceptions\CarrierException;
+use Deva7mad\LaravelCouriersEg\Money;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
@@ -28,12 +31,19 @@ use Illuminate\Http\Request;
  *            numbers 1–15; statusMap() maps the documented numbers only — confirm what `scanTypeCode` carries.
  * TODO(jnt): webhook verification recomputes the header digest the way requests are signed; the push docs
  *            list the same headers but don't state the check. Confirm with J&T, and how the push URL is registered.
- * TODO(jnt): receiver prov/city/area must match J&T's address list (errors 145003060–62); the adapter sends
- *            the governorate's English name and the receiver's city/area — map them via the PCA lookup if refused.
+ * TODO(jnt): receiver prov/city/area must match J&T's address list (errors 145003060–62), and J&T's open platform
+ *            offers no lookup for it (checked 2026-12-15). Pass J&T's names as ShipmentRequest::$destination; without
+ *            them the governorate's name and the shopper's town go as typed.
+ * TODO(jnt): error 145003200 asks for a service type of 01 or 02, a field the create docs do not list: ask J&T.
+ * Sender: required in full (name, phone, prov, city, area, street) and refused here when incomplete. `network`
+ * (setting) is the J&T branch we work with. Collection: sendStartTime/sendEndTime from ShipmentRequest's
+ * collectFrom/collectUntil, both or neither. Opening: no documented field, so the instruction leads `remark`.
+ * Field limits (create docs): itemName 30, item desc 100, remark 200, mobile/phone 11; text is shortened on a word.
+ * Cost: create answers `sumFreight` and getWaybillInfo `totalFreight`/`freight`, both J&T's reference amounts.
  * `weight` (kg) is the parcel's (ShipmentRequest::weightGrams); the `default_weight` setting stands in when there is none.
  * Without J&T API access, set `by_hand` and the manager builds ManualProvider instead (quotes still work).
  */
-class JntProvider extends CarrierProvider
+class JntProvider extends CarrierProvider implements ReportsCosts
 {
     private const PASSWORD_SALT = 'jadada236t2';
 
@@ -42,31 +52,37 @@ class JntProvider extends CarrierProvider
 
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
+        $sender = $this->sender();
+        $town = $request->locality ?: ($request->area ?: $request->city);
         $receiver = array_filter([
-            'name' => $request->receiverName,
-            'mobile' => $request->receiverPhone,
-            'phone' => $request->receiverSecondPhone ?? $request->receiverPhone,
+            'name' => self::shorten($request->receiverName, 50),
+            'mobile' => self::localPhone($request->receiverPhone),
+            'phone' => self::localPhone($request->receiverSecondPhone ?? $request->receiverPhone),
             'countryCode' => 'EGY',
-            'prov' => $request->city,
-            'city' => $request->area ?? $request->city,
-            'area' => $request->area ?? $request->city,
-            'street' => $request->addressLine,
-            'building' => $request->building,
-            'floor' => $request->floor,
-            'flats' => $request->apartment,
+            // J&T's own place names when they were resolved before booking; else the governorate and the town as typed
+            'prov' => $request->destination['prov'] ?? $request->city,
+            'city' => $request->destination['city'] ?? $town,
+            'area' => $request->destination['area'] ?? $town,
+            'street' => self::shorten($request->addressLine, 200),
+            'building' => $request->building ? self::shorten($request->building, 20) : null,
+            'floor' => $request->floor ? self::shorten($request->floor, 20) : null,
+            'flats' => $request->apartment ? self::shorten($request->apartment, 20) : null,
             'longitude' => $request->longitude,
             'latitude' => $request->latitude,
         ], fn ($v) => $v !== null && $v !== '');
-        $sender = (array) ($this->settings['sender'] ?? []);
 
         $response = $this->call('create', 'order/addOrder', [
             ...$this->business(),
+            // the J&T branch we work with, when J&T gave us its code
+            'network' => $this->optional('network'),
             'txlogisticId' => $request->reference,
             // required ("Pay type error" without it). PP_PM: the merchant settles freight monthly with J&T (setting `pay_type`)
             'payType' => $this->optional('pay_type') ?? 'PP_PM',
             'expressType' => 'EZ',
             'deliveryType' => '04',
             'operateType' => 1,
+            // when the courier may come to collect; J&T refuses one without the other (145003088)
+            ...$this->collectionWindow($request),
             'goodsType' => $request->fragile ? self::FRAGILE_GOODS : 'ITN6',
             // the parcel's weight; the `default_weight` setting stands in only without one
             'weight' => $request->weightGrams ? round($request->weightGrams / 1000, 2) : (float) $this->setting('default_weight'),
@@ -74,28 +90,93 @@ class JntProvider extends CarrierProvider
             'itemsValue' => $this->major($request->cashOnDelivery),
             'priceCurrency' => 'EGP',
             'offerFee' => $request->insure ? $this->major($request->declaredValue) : null,
-            'remark' => mb_substr($request->waybillNote, 0, 200),
-            'sender' => array_filter([
-                'name' => $sender['name'] ?? null, 'mobile' => $sender['phone'] ?? null, 'phone' => $sender['phone'] ?? null, 'countryCode' => 'EGY',
-                'prov' => $sender['governorate'] ?? null, 'city' => $sender['city'] ?? null, 'area' => $sender['area'] ?? null, 'street' => $sender['address'] ?? null,
-            ]),
+            // J&T documents no open-before-accepting flag: the instruction leads the remark, ahead of the waybill note
+            'remark' => self::shorten(self::noted($request->allowOpen ? BostaProvider::ALLOW_OPEN_NOTE : '', $request->waybillNote, ' / '), 200),
+            'sender' => $sender,
             'receiver' => $receiver,
-            'items' => [[
+            'items' => [array_filter([
                 'itemType' => $request->fragile ? self::FRAGILE_GOODS : 'ITN6',
-                'itemName' => mb_substr($request->description, 0, 100),
+                'itemName' => self::shorten($request->description, 30),
                 'number' => 1,
                 'itemValue' => $this->major($request->declaredValue),
                 'priceCurrency' => 'EGP',
-                'desc' => mb_substr($request->waybillNote, 0, 200),
-            ]],
+                'desc' => self::shorten(self::noted($request->waybillNote, $request->description), 100),
+            ], fn ($v) => $v !== '')],
         ]);
         $billCode = (string) $response->json('data.billCode');
         if ($billCode === '') {
             throw $this->refused($response, 'create');
         }
+        $freight = $response->json('data.sumFreight');
 
         // txlogisticId is what cancelOrder takes: kept as the external id
-        return new BookedShipment($request->reference, $billCode);
+        return new BookedShipment($request->reference, $billCode, null, is_numeric($freight) ? Money::fromDecimal((string) $freight, 'EGP') : null);
+    }
+
+    /**
+     * J&T's reference freight per waybill (waybill/getWaybillInfo, up to 1,000 at a time): `totalFreight`, else
+     * `freight`. J&T calls these reference amounts; the monthly invoice is what is owed.
+     */
+    public function costs(array $trackingNumbers): array
+    {
+        $costs = [];
+        foreach (array_chunk(array_values(array_unique($trackingNumbers)), 1000) as $chunk) {
+            $response = $this->call('costs', 'waybill/getWaybillInfo', ['customerCode' => $this->setting('customer_code'), 'waybillNos' => $chunk]);
+            foreach ((array) $response->json('data') as $row) {
+                $amount = is_array($row) ? ($row['totalFreight'] ?? $row['freight'] ?? null) : null;
+                if (is_numeric($amount) && isset($row['waybillNo'])) {
+                    $costs[(string) $row['waybillNo']] = Money::fromDecimal((string) $amount, 'EGP');
+                }
+            }
+        }
+
+        return $costs;
+    }
+
+    /**
+     * The sender block. J&T requires name, a phone, province, city, area and street: a booking without
+     * one is refused here, before anything is sent, naming what is missing.
+     *
+     * @return array<string, string>
+     */
+    private function sender(): array
+    {
+        $sender = (array) ($this->settings['sender'] ?? []);
+        $missing = array_values(array_filter(['name', 'phone', 'governorate', 'city', 'area', 'address'], fn (string $key) => trim((string) ($sender[$key] ?? '')) === ''));
+        if ($missing !== []) {
+            throw CarrierException::refused('jnt create: the sender is incomplete, missing '.implode(', ', $missing));
+        }
+        $phone = self::localPhone((string) $sender['phone']);
+
+        return [
+            'name' => self::shorten((string) $sender['name'], 50), 'mobile' => $phone, 'phone' => $phone, 'countryCode' => 'EGY',
+            'prov' => (string) $sender['governorate'], 'city' => (string) $sender['city'], 'area' => (string) $sender['area'],
+            'street' => self::shorten((string) $sender['address'], 200),
+        ];
+    }
+
+    /** @return array{sendStartTime?: string, sendEndTime?: string} */
+    private function collectionWindow(ShipmentRequest $request): array
+    {
+        if ($request->collectFrom === null || $request->collectUntil === null) {
+            return [];
+        }
+
+        return [
+            'sendStartTime' => $request->collectFrom->setTimezone('Africa/Cairo')->format('Y-m-d H:i:s'),
+            'sendEndTime' => $request->collectUntil->setTimezone('Africa/Cairo')->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /** An Egyptian number as J&T's 11-character field takes it: 01xxxxxxxxx, without +20. */
+    private static function localPhone(string $phone): string
+    {
+        $digits = (string) preg_replace('/\D+/', '', strtr($phone, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        if (str_starts_with($digits, '20') && strlen($digits) === 12) {
+            $digits = '0'.substr($digits, 2);
+        }
+
+        return substr($digits, 0, 11);
     }
 
     public function getLabel(string $trackingNumber, ?string $externalId): ShippingLabel

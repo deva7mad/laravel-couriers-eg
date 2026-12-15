@@ -3,8 +3,10 @@
 namespace Deva7mad\LaravelCouriersEg\Carriers;
 
 use Carbon\CarbonImmutable;
+use Deva7mad\LaravelCouriersEg\Contracts\ListsAreas;
 use Deva7mad\LaravelCouriersEg\Contracts\SchedulesPickups;
 use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;
+use Deva7mad\LaravelCouriersEg\Data\Area;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
 use Deva7mad\LaravelCouriersEg\Data\PickupRequest;
 use Deva7mad\LaravelCouriersEg\Data\PickupState;
@@ -14,6 +16,7 @@ use Deva7mad\LaravelCouriersEg\Data\TrackingUpdate;
 use Deva7mad\LaravelCouriersEg\Enums\PickupStatus;
 use Deva7mad\LaravelCouriersEg\Enums\TrackingStatus;
 use Deva7mad\LaravelCouriersEg\Exceptions\CarrierException;
+use Deva7mad\LaravelCouriersEg\Money;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +44,7 @@ use Illuminate\Support\Facades\Cache;
  * and the town the shopper typed is matched to that city's districts (GET /cities/{cityId}/districts,
  * Arabic or English, cached a day); unmatched, it goes as `districtName` with the `cityId`.
  */
-class BostaProvider extends CarrierProvider implements SchedulesPickups, TracksHistory
+class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPickups, TracksHistory
 {
     /** A pickup request's `state` (GET /pickups/{id}) that still means a visit to come; anything else in PICKUP_DONE or PICKUP_OFF ends it. */
     private const PICKUP_DONE = ['Picked up', 'Picked Up', 'Received at warehouse'];
@@ -151,8 +154,28 @@ class BostaProvider extends CarrierProvider implements SchedulesPickups, TracksH
             throw $this->refused($response, 'track');
         }
         $code = $response->json('data.state.code') ?? $response->json('state.code');
+        // documented on the delivery (example 63.949); whether it holds VAT, COD and opening fees, or is final, it does not say
+        $fees = $response->json('data.shipmentFees') ?? $response->json('shipmentFees');
 
-        return new TrackingUpdate($trackingNumber, (string) $code, self::mapStatus($code));
+        return new TrackingUpdate($trackingNumber, (string) $code, self::mapStatus($code),
+            cost: is_numeric($fees) ? Money::fromDecimal((string) round((float) $fees, 2), 'EGP') : null);
+    }
+
+    /** Bosta's districts in one of our governorates (GET /cities, then /cities/{id}/districts), each bookable by `districtId`. */
+    public function areas(string $governorate): array
+    {
+        $cityId = $this->cityId($governorate);
+        if ($cityId === null) {
+            return [];
+        }
+
+        return array_map(fn (array $d) => new Area(
+            (string) $d['districtId'],
+            (string) ($d['districtName'] ?? $d['districtOtherName'] ?? ''),
+            isset($d['districtOtherName']) ? (string) $d['districtOtherName'] : null,
+            isset($d['zoneName']) ? (string) $d['zoneName'] : null,
+            ['districtId' => (string) $d['districtId']],
+        ), $this->districts($cityId));
     }
 
     /**
@@ -301,6 +324,9 @@ class BostaProvider extends CarrierProvider implements SchedulesPickups, TracksH
      */
     private function district(ShipmentRequest $request): array
     {
+        if (isset($request->destination['districtId'])) {
+            return ['districtId' => (string) $request->destination['districtId']];
+        }
         $cityId = $this->cityId($request->governorate);
         if ($cityId === null) {
             return [];

@@ -4,6 +4,7 @@ namespace Deva7mad\LaravelCouriersEg\Data;
 
 use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\Enums\TrackingStatus;
+use Deva7mad\LaravelCouriersEg\Money;
 
 /**
  * One status a carrier reported, from a webhook or a tracking call. `carrierStatus` is the raw code
@@ -24,5 +25,7 @@ final readonly class TrackingUpdate
         public ?string $note = null,
         /** Where the parcel was when it happened, as the carrier names it (a hub: "Domiatta Hub"), when it says. */
         public ?string $location = null,
+        /** what the carrier charges for the parcel so far, when its tracking says (Bosta `shipmentFees`); not necessarily final */
+        public ?Money $cost = null,
     ) {}
 }
