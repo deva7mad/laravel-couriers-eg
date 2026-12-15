@@ -14,6 +14,7 @@ use Deva7mad\LaravelCouriersEg\Exceptions\CarrierException;
 use Deva7mad\LaravelCouriersEg\Learning\StatusLearner;
 use Deva7mad\LaravelCouriersEg\Money;
 use Deva7mad\LaravelCouriersEg\Pricing\RateCard;
+use Deva7mad\LaravelCouriersEg\Support\PlaceName;
 use Illuminate\Http\Client\Response;
 
 /**
@@ -114,11 +115,20 @@ abstract class CarrierProvider implements ShippingProvider
     /** A place name with Arabic spelling evened out (أ/إ/آ → ا, ة → ه, ى → ي, no diacritics) and brackets dropped, for matching a typed town to a carrier's list. */
     protected static function plainPlaceName(string $name): string
     {
-        $name = preg_replace('/\([^)]*\)/u', ' ', mb_strtolower($name));
-        $name = preg_replace('/[\x{064B}-\x{0652}\x{0640}\x{0621}]/u', '', $name);
-        $name = strtr($name, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي']);
+        return PlaceName::plain($name);
+    }
 
-        return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $name));
+    /** Text cut to a carrier's field length on a word, marked "…" when shortened. */
+    protected static function shorten(string $text, int $max): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, $max - 1);
+        $space = mb_strrpos($cut, ' ');
+
+        return rtrim($space !== false && $space > $max / 2 ? mb_substr($cut, 0, $space) : $cut, ' ,.-/—').'…';
     }
 
     /** Non-empty parts joined: the waybill note (when there is one) ahead of the text. */

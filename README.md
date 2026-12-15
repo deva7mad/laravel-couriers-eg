@@ -329,6 +329,23 @@ if ($bosta instanceof TracksHistory) {
 }
 ```
 
+### Destinations, collection and costs
+
+Bosta and SideUp book only to places on their own lists. A carrier that implements `ListsAreas` returns them per governorate, so a town it does not know can be settled by a person before booking instead of being refused later. Book to the chosen place by passing its `destination`; the adapter then sends it as is and matches nothing itself. `PlaceName::match()` compares Arabic names loosely (أ/إ/آ, ة/ه, ى/ي, the article, and words such as مدينة or مركز), and two loose matches count as none.
+
+```php
+use Deva7mad\LaravelCouriersEg\Contracts\ListsAreas;
+use Deva7mad\LaravelCouriersEg\Support\PlaceName;
+
+$areas = $carrier instanceof ListsAreas ? $carrier->areas('damietta') : [];
+$area = PlaceName::match($typedTown, $areas, fn ($a) => [$a->name, $a->otherName]);
+$carrier->createShipment($request->with(destination: $area?->destination));
+```
+
+J&T has no address lookup, so pass its `prov`/`city`/`area` names as the `destination` when you have them. J&T also gets the collection window (`collectFrom`/`collectUntil`, both or neither), the `network` setting (your J&T branch), and the open-before-accepting instruction at the start of `remark`, because its API has no field for it. It refuses a booking before sending anything when the sender is missing its name, phone, governorate, city, area or address.
+
+Costs come from the carriers that report them: `TrackingUpdate::$cost` (Bosta `shipmentFees`), `BookedShipment::$cost` (J&T `sumFreight`), and `ReportsCosts::costs()` (J&T `getWaybillInfo`). These are the carriers' own figures. They are not invoices.
+
 ## 🚚 Carriers
 
 <table>

@@ -2,6 +2,8 @@
 
 namespace Deva7mad\LaravelCouriersEg\Carriers;
 
+use Deva7mad\LaravelCouriersEg\Contracts\ListsAreas;
+use Deva7mad\LaravelCouriersEg\Data\Area;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
 use Deva7mad\LaravelCouriersEg\Data\Parcel;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
@@ -44,7 +46,7 @@ use Illuminate\Support\Facades\Cache;
  * TODO(sideup): no single-order read: track() searches the order list by keyword (shipment code) and picks ours by
  *               id; a cancelled order drops out of that list, so tracking one is refused (it is already final here).
  */
-class SideUpProvider extends CarrierProvider
+class SideUpProvider extends CarrierProvider implements ListsAreas
 {
     /** Our governorate → SideUp's city id (GET /city). Cairo and Giza are one city at SideUp; North Sinai has none. */
     private const CITY_IDS = [
@@ -190,11 +192,14 @@ class SideUpProvider extends CarrierProvider
      */
     private function areaId(ShipmentRequest $request): ?int
     {
+        if (isset($request->destination['area_id'])) {
+            return (int) $request->destination['area_id'];
+        }
         $cityId = self::CITY_IDS[$request->governorate] ?? null;
         if ($cityId === null) {
             return null;
         }
-        $areas = $this->areas($cityId);
+        $areas = $this->cityAreas($cityId);
         $fallback = Governorate::tryFrom((string) $request->governorate)?->label('ar');
         foreach (array_filter([$request->locality, $request->area, $fallback]) as $typed) {
             $needle = self::plainPlaceName($typed);
@@ -208,12 +213,27 @@ class SideUpProvider extends CarrierProvider
         return null;
     }
 
+    /** SideUp's areas in one of our governorates (GET /city/{id}/areas), each bookable by `area_id`. Cairo and Giza share one list. */
+    public function areas(string $governorate): array
+    {
+        $cityId = self::CITY_IDS[$governorate] ?? null;
+        if ($cityId === null) {
+            return [];
+        }
+        $areas = [];
+        foreach ($this->cityAreas($cityId) as $id => $name) {
+            $areas[] = new Area((string) $id, (string) $name, destination: ['area_id' => (string) $id]);
+        }
+
+        return $areas;
+    }
+
     /**
      * One city's areas, id => name (GET /city/{id}/areas, cached a day). A failed or empty answer isn't kept.
      *
      * @return array<int, string>
      */
-    private function areas(int $cityId): array
+    private function cityAreas(int $cityId): array
     {
         $key = 'sideup:areas:'.md5($this->setting('base_url').$cityId);
         $cached = Cache::get($key);

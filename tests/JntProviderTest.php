@@ -2,20 +2,27 @@
 
 namespace Deva7mad\LaravelCouriersEg\Tests;
 
+use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\CarrierManager;
+use Deva7mad\LaravelCouriersEg\Carriers\BostaProvider;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
 use Deva7mad\LaravelCouriersEg\Enums\Carrier;
+use Deva7mad\LaravelCouriersEg\Exceptions\CarrierException;
 use Deva7mad\LaravelCouriersEg\Money;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 /**
  * J&T's sandbox counts a call toward joint debugging only with the account's `?uuid=` from its Sandbox
- * Mgt page; calls carry it when JNT_SANDBOX_UUID is set and stay plain without it.
+ * Mgt page; calls carry it when JNT_SANDBOX_UUID is set and stay plain without it. Orders carry the full
+ * sender (refused before sending when incomplete), the collection window, the branch, the place J&T's
+ * names were resolved to, and the open-before-accepting instruction in the remark, within J&T's lengths.
  */
 class JntProviderTest extends TestCase
 {
     private const API = 'https://demoopenapi.jtjms-eg.com/webopenplatformapi/api';
+
+    private const SENDER = ['name' => 'Lbeet', 'phone' => '+20 100 000 0000', 'governorate' => 'دمياط', 'city' => 'الزرقا', 'area' => 'ميت الخولي عبد الله', 'address' => '1 Main St'];
 
     protected function setUp(): void
     {
@@ -52,11 +59,7 @@ class JntProviderTest extends TestCase
     /** J&T's sandbox refuses an order without payType ("Pay type error") and a print without printSize. */
     public function test_an_order_carries_the_pay_type_and_a_print_the_label_size(): void
     {
-        config([
-            'couriers-eg.carriers.jnt.sandbox.customer_code' => 'J0086024138',
-            'couriers-eg.carriers.jnt.sandbox.customer_password' => 'pw',
-            'couriers-eg.carriers.jnt.sandbox.default_weight' => '1',
-        ]);
+        $this->configureOrders();
         Http::fake([
             self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG1']]),
             self::API.'/order/printOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG1', 'base64EncodeContent' => base64_encode('%PDF-1.4')]]),
@@ -71,5 +74,102 @@ class JntProviderTest extends TestCase
         $this->assertSame('%PDF-1.4', $label->contents);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/order/addOrder') && json_decode($request['bizContent'], true)['payType'] === 'PP_PM');
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/order/printOrder') && json_decode($request['bizContent'], true)['printSize'] === '1');
+    }
+
+    public function test_a_booking_carries_the_full_sender_the_resolved_destination_the_collection_window_and_the_branch(): void
+    {
+        $this->configureOrders(['couriers-eg.carriers.jnt.sandbox.network' => 'DMT001']);
+        Http::fake([self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG2', 'sumFreight' => '62.70']])]);
+
+        $booked = app(CarrierManager::class)->carrier(Carrier::Jnt)->createShipment($this->request(
+            allowOpen: true,
+            destination: ['prov' => 'Damietta', 'city' => 'Kafr Saad', 'area' => 'Kafr Saad'],
+            collectFrom: CarbonImmutable::parse('2026-12-16 08:00:00', 'Africa/Cairo'),
+            collectUntil: CarbonImmutable::parse('2026-12-16 15:00:00', 'Africa/Cairo'),
+        ));
+
+        $this->assertSame(6270, $booked->cost?->minor);
+        Http::assertSent(function (Request $request) {
+            $biz = json_decode($request['bizContent'], true);
+
+            return $biz['sender'] === ['name' => 'Lbeet', 'mobile' => '01000000000', 'phone' => '01000000000', 'countryCode' => 'EGY', 'prov' => 'دمياط', 'city' => 'الزرقا', 'area' => 'ميت الخولي عبد الله', 'street' => '1 Main St']
+                && [$biz['receiver']['prov'], $biz['receiver']['city'], $biz['receiver']['area']] === ['Damietta', 'Kafr Saad', 'Kafr Saad']
+                && $biz['receiver']['mobile'] === '01011112222'
+                && $biz['network'] === 'DMT001'
+                && [$biz['sendStartTime'], $biz['sendEndTime']] === ['2026-12-16 08:00:00', '2026-12-16 15:00:00']
+                && str_starts_with($biz['remark'], BostaProvider::ALLOW_OPEN_NOTE.' / FRAGILE')
+                && mb_strlen($biz['remark']) <= 200
+                && mb_strlen($biz['items'][0]['itemName']) <= 30
+                && mb_strlen($biz['items'][0]['desc']) <= 100;
+        });
+    }
+
+    public function test_opening_not_allowed_leaves_the_note_out_and_without_a_resolved_place_the_typed_town_goes(): void
+    {
+        $this->configureOrders();
+        Http::fake([self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG3']])]);
+
+        app(CarrierManager::class)->carrier(Carrier::Jnt)->createShipment($this->request(allowOpen: false));
+
+        Http::assertSent(function (Request $request) {
+            $biz = json_decode($request['bizContent'], true);
+
+            return $biz['remark'] === 'FRAGILE'
+                && [$biz['receiver']['prov'], $biz['receiver']['city'], $biz['receiver']['area']] === ['Damietta', 'كفر سعد', 'كفر سعد']
+                && ! isset($biz['network'], $biz['sendStartTime'], $biz['sendEndTime']);
+        });
+    }
+
+    public function test_an_incomplete_sender_is_refused_before_anything_is_sent(): void
+    {
+        $this->configureOrders(['couriers-eg.sender' => [...self::SENDER, 'area' => '', 'city' => null]]);
+        Http::fake();
+
+        try {
+            app(CarrierManager::class)->carrier(Carrier::Jnt)->createShipment($this->request());
+            $this->fail('booked without a complete sender');
+        } catch (CarrierException $e) {
+            $this->assertStringContainsString('missing city, area', $e->getMessage());
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_costs_read_the_reference_freight_per_waybill(): void
+    {
+        $this->configureOrders();
+        Http::fake([self::API.'/waybill/getWaybillInfo' => Http::response(['code' => '1', 'msg' => 'success', 'data' => [
+            ['waybillNo' => 'UEG1', 'isSign' => 1, 'packageChargeWeight' => 3.6, 'totalFreight' => 70.5, 'freight' => 60],
+            ['waybillNo' => 'UEG2', 'isSign' => 0, 'freight' => 55],
+            ['waybillNo' => 'UEG3', 'isSign' => 0],
+        ]])]);
+
+        $costs = app(CarrierManager::class)->carrier(Carrier::Jnt)->costs(['UEG1', 'UEG2', 'UEG3']);
+
+        $this->assertSame(['UEG1' => 7050, 'UEG2' => 5500], array_map(fn ($money) => $money->minor, $costs));
+        Http::assertSent(fn (Request $request) => json_decode($request['bizContent'], true)['waybillNos'] === ['UEG1', 'UEG2', 'UEG3']);
+    }
+
+    /** @param  array<string, mixed>  $more */
+    private function configureOrders(array $more = []): void
+    {
+        config([
+            'couriers-eg.carriers.jnt.sandbox.customer_code' => 'J0086024138',
+            'couriers-eg.carriers.jnt.sandbox.customer_password' => 'pw',
+            'couriers-eg.carriers.jnt.sandbox.default_weight' => '1',
+            'couriers-eg.sender' => self::SENDER,
+            ...$more,
+        ]);
+    }
+
+    /** @param  array<string, string>|null  $destination */
+    private function request(bool $allowOpen = false, ?array $destination = null, ?CarbonImmutable $collectFrom = null, ?CarbonImmutable $collectUntil = null): ShipmentRequest
+    {
+        return new ShipmentRequest(
+            reference: 'ORD-2', receiverName: 'Mona', receiverPhone: '+20 101 111 2222', receiverSecondPhone: null, receiverEmail: null,
+            addressLine: '10 Abbas El Akkad', building: null, floor: null, apartment: null, area: null, city: 'Damietta', governorate: 'damietta',
+            latitude: null, longitude: null, description: 'Handmade ceramic vase with a gold rim, large', pieces: 1,
+            cashOnDelivery: Money::of(10000), declaredValue: Money::of(10000), fragile: true, waybillNote: 'FRAGILE',
+            locality: 'كفر سعد', allowOpen: $allowOpen, destination: $destination, collectFrom: $collectFrom, collectUntil: $collectUntil,
+        );
     }
 }

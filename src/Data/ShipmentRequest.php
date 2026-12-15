@@ -2,6 +2,7 @@
 
 namespace Deva7mad\LaravelCouriersEg\Data;
 
+use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\Money;
 
 /**
@@ -51,6 +52,17 @@ final readonly class ShipmentRequest
         public ?string $courier = null,
         /** public links to the products' photos, for carriers that show the courier what is inside (Bosta's allow-open needs 1–10) */
         public array $photoUrls = [],
+        /**
+         * The carrier's own place for the drop-off, already resolved (an Area's `destination` from
+         * ListsAreas::areas()): Bosta `districtId`, SideUp `area_id`, J&T `prov`/`city`/`area`. When set,
+         * the adapter sends it as is and matches nothing itself.
+         *
+         * @var array<string, string>|null
+         */
+        public ?array $destination = null,
+        /** the hours the carrier's courier may come to collect it (J&T sendStartTime/sendEndTime); both or neither */
+        public ?CarbonImmutable $collectFrom = null,
+        public ?CarbonImmutable $collectUntil = null,
     ) {}
 
     /**
