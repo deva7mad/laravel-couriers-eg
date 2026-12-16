@@ -41,6 +41,17 @@ class BostaPickupTest extends TestCase
         $this->assertEquals([new PickupLocation('LOC-MAIN', 'العمل', true), new PickupLocation('LOC-SECOND', 'Port Said')], Couriers::carrier('bosta')->pickupLocations());
     }
 
+    public function test_a_location_added_in_bosta_since_the_last_list_is_there(): void
+    {
+        Http::fakeSequence('stg-app.bosta.co/*')
+            ->push(['success' => true, 'data' => ['list' => [['_id' => 'LOC-MAIN', 'locationName' => 'Main', 'isDefault' => true]]]])
+            ->push(['success' => true, 'data' => ['list' => [['_id' => 'LOC-MAIN', 'locationName' => 'Main', 'isDefault' => true], ['_id' => 'LOC-NEW', 'locationName' => 'New']]]]);
+
+        Couriers::carrier('bosta')->pickupLocations();
+
+        $this->assertSame(['LOC-MAIN', 'LOC-NEW'], array_column(Couriers::carrier('bosta')->pickupLocations(), 'id'));
+    }
+
     public function test_a_visit_is_requested_to_the_named_location_with_its_contact(): void
     {
         Http::fake(['stg-app.bosta.co/*' => Http::response(['success' => true, 'data' => ['_id' => 'P-1', 'state' => 'Requested', 'scheduledDate' => '2026-12-17T00:00:00.000Z']])]);
