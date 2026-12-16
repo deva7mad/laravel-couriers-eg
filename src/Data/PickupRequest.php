@@ -17,5 +17,7 @@ final readonly class PickupRequest
         public string $note,
         /** the parcels need careful handling (Bosta's hasFragileItems) */
         public bool $fragile = false,
+        /** the carrier's own id for the place to come to (Bosta's business location); null: the settings' one, or the account's default */
+        public ?string $locationId = null,
     ) {}
 }

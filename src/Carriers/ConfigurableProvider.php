@@ -226,7 +226,7 @@ class ConfigurableProvider implements ShippingProvider
     /** @return array<string, mixed> */
     private function context(mixed ...$values): array
     {
-        return Template::context([...$values, 'sender' => (array) ($this->settings['sender'] ?? []), 'settings' => array_diff_key($this->settings, array_flip(['auth', 'webhook', 'endpoints', 'statuses', 'rate_card']))]);
+        return Template::context([...$values, 'sender' => (array) ($values['sender'] ?? $this->settings['sender'] ?? []), 'settings' => array_diff_key($this->settings, array_flip(['auth', 'webhook', 'endpoints', 'statuses', 'rate_card']))]);
     }
 
     private static function time(mixed $value): ?CarbonImmutable

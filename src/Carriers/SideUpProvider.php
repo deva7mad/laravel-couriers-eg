@@ -98,6 +98,10 @@ class SideUpProvider extends CarrierProvider implements ListsAreas
             'receiver_extra_phone' => $request->receiverSecondPhone ? self::localPhone($request->receiverSecondPhone) : null,
             'address' => collect([$request->addressLine, $request->building, $request->floor, $request->apartment, $request->locality ?? $request->area])->filter()->join(', '),
             'area_id' => $areaId,
+            // where and from whom it is collected, when it isn't the account's own pickup address (the API takes no street)
+            'pickup_area_id' => ! $returning && ctype_digit((string) $request->pickupLocationId) ? (int) $request->pickupLocationId : null,
+            'pickup_phone' => ! $returning && filled($request->sender['phone'] ?? null) ? self::localPhone($request->sender['phone']) : null,
+            'senderDetails' => $returning ? null : ($request->sender['name'] ?? null),
             'courier' => $courier,
             'weight' => $request->weightGrams ? round($request->weightGrams / 1000, 2) : null,
             'total_cash_collection' => round($cod / 100, 2),

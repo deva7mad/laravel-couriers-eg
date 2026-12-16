@@ -61,7 +61,7 @@ class SpeedafProvider extends CarrierProvider
 
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
         $governorate = Governorate::tryFrom((string) $request->governorate)?->label('en') ?? $request->city;
         $town = $request->locality ?? $request->city;
         $address = implode(', ', array_filter([$request->addressLine, $request->building, $request->floor, $request->apartment], fn (?string $part) => $part !== null && $part !== ''));

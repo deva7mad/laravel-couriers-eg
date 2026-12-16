@@ -63,6 +63,15 @@ final readonly class ShipmentRequest
         /** the hours the carrier's courier may come to collect it (J&T sendStartTime/sendEndTime); both or neither */
         public ?CarbonImmutable $collectFrom = null,
         public ?CarbonImmutable $collectUntil = null,
+        /**
+         * Who hands this parcel over and where, when it isn't the `sender` in the carrier's settings. J&T and the
+         * carriers that print a sender send all of it; SideUp takes the name and phone; Bosta none (its visit does).
+         *
+         * @var array{name: string, phone: string, address: string, area: string, city: string, governorate: string}|null
+         */
+        public ?array $sender = null,
+        /** the carrier's own id for the collection place: Bosta's business location, SideUp's area. Null: the settings' one, or the account's default */
+        public ?string $pickupLocationId = null,
     ) {}
 
     /**

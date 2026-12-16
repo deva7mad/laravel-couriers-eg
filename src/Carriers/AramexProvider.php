@@ -32,7 +32,7 @@ class AramexProvider extends CarrierProvider
 {
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
         $cod = $request->cashOnDelivery->minor > 0;
         $money = fn ($m) => ['CurrencyCode' => $m->currency, 'Value' => $this->major($m)];
 

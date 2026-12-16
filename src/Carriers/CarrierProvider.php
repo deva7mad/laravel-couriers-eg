@@ -48,6 +48,16 @@ abstract class CarrierProvider implements ShippingProvider
         return $value === null || $value === '' ? null : (string) $value;
     }
 
+    /**
+     * Who hands the parcel over: the request's own sender, else the settings' one.
+     *
+     * @return array<string, mixed>
+     */
+    protected function senderOf(ShipmentRequest $request): array
+    {
+        return (array) ($request->sender ?? $this->settings['sender'] ?? []);
+    }
+
     protected function url(string $path): string
     {
         return rtrim($this->setting('base_url'), '/').'/'.ltrim($path, '/');

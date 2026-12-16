@@ -60,7 +60,7 @@ class DhlProvider extends CarrierProvider
 
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
         $body = array_filter([
             'plannedShippingDateAndTime' => $this->plannedShippingDate(),
             'pickup' => ['isRequested' => false],

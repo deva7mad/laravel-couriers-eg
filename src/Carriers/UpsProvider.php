@@ -69,7 +69,7 @@ class UpsProvider extends CarrierProvider
             throw CarrierException::refused('ups create: UPS documents cash on delivery only for EU-origin shipments and US/PR/CA packages, not from Egypt (see UpsProvider TODO)');
         }
         $account = $this->setting('account_number');
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
 
         $package = ['Packaging' => ['Code' => $this->optional('packaging_code') ?? '02']];
         if ($request->description !== '') {

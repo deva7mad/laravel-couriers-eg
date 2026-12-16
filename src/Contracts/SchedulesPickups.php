@@ -21,8 +21,11 @@ interface SchedulesPickups
      */
     public function pickupDates(): array;
 
-    /** A visit already on the carrier's books for that day and still to happen, whoever asked for it (the carrier's app too). */
-    public function findPickup(CarbonImmutable $date): ?PickupState;
+    /**
+     * A visit already on the carrier's books for that day and place, and still to happen, whoever asked for it (the
+     * carrier's app too). `$locationId`: PickupRequest::$locationId.
+     */
+    public function findPickup(CarbonImmutable $date, ?string $locationId = null): ?PickupState;
 
     public function requestPickup(PickupRequest $request): PickupState;
 
