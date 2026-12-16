@@ -4,10 +4,12 @@ namespace Deva7mad\LaravelCouriersEg\Carriers;
 
 use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\Contracts\ListsAreas;
+use Deva7mad\LaravelCouriersEg\Contracts\ListsPickupLocations;
 use Deva7mad\LaravelCouriersEg\Contracts\SchedulesPickups;
 use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;
 use Deva7mad\LaravelCouriersEg\Data\Area;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
+use Deva7mad\LaravelCouriersEg\Data\PickupLocation;
 use Deva7mad\LaravelCouriersEg\Data\PickupRequest;
 use Deva7mad\LaravelCouriersEg\Data\PickupState;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
@@ -44,7 +46,7 @@ use Illuminate\Support\Facades\Cache;
  * and the town the shopper typed is matched to that city's districts (GET /cities/{cityId}/districts,
  * Arabic or English, cached a day); unmatched, it goes as `districtName` with the `cityId`.
  */
-class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPickups, TracksHistory
+class BostaProvider extends CarrierProvider implements ListsAreas, ListsPickupLocations, SchedulesPickups, TracksHistory
 {
     /** A pickup request's `state` (GET /pickups/{id}) that still means a visit to come; anything else in PICKUP_DONE or PICKUP_OFF ends it. */
     private const PICKUP_DONE = ['Picked up', 'Picked Up', 'Received at warehouse'];
@@ -120,7 +122,7 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
             'deliveryImages' => $request->allowOpen && ! $returning && $request->photoUrls !== []
                 ? [['type' => 'ALLOW_TO_OPEN_THE_PACKAGE', 'images' => array_slice($request->photoUrls, 0, 10)]]
                 : null,
-            'businessLocationId' => $this->optional('business_location_id'),
+            'businessLocationId' => $request->pickupLocationId ?? $this->optional('business_location_id'),
         ], fn ($v) => $v !== null);
 
         $response = $this->http->send($this->carrier, $operation, 'POST', $this->url('deliveries?apiVersion=1'), $this->auth(...), $body);
@@ -435,8 +437,8 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
         return array_values(array_filter(array_map(fn ($day) => self::pickupDate($day), (array) $response->json('data'))));
     }
 
-    /** The business's open pickup requests (GET /pickups, newest first), one of them for that day; made by us or in Bosta's app. */
-    public function findPickup(CarbonImmutable $date): ?PickupState
+    /** The business's open pickup requests (GET /pickups, newest first), one of them for that day and location; made by us or in Bosta's app. */
+    public function findPickup(CarbonImmutable $date, ?string $locationId = null): ?PickupState
     {
         $response = $this->http->send($this->carrier, 'pickups', 'GET', $this->url('pickups?page=1&limit=50&sortBy=-updatedAt'), $this->auth(...));
         if ($response->failed() || $response->json('success') === false) {
@@ -444,7 +446,12 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
         }
         foreach ((array) $response->json('data.list') as $row) {
             $state = is_array($row) ? $this->readPickup($row) : null;
-            if ($state && $state->status === PickupStatus::Requested && $state->date?->isSameDay($date)) {
+            if (! $state || $state->status !== PickupStatus::Requested || ! $state->date?->isSameDay($date)) {
+                continue;
+            }
+            // a visit to another of our locations doesn't collect here
+            $at = $row['businessLocationId'] ?? null;
+            if ($at === null || $at === ($locationId ??= $this->businessLocationId())) {
                 return $state;
             }
         }
@@ -456,7 +463,7 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
     public function requestPickup(PickupRequest $request): PickupState
     {
         $body = array_filter([
-            'businessLocationId' => $this->businessLocationId(),
+            'businessLocationId' => $request->locationId ?? $this->businessLocationId(),
             'scheduledDate' => $request->date->toDateString(),
             'contactPerson' => array_filter(['name' => $request->contactName, 'phone' => $request->contactPhone]),
             'numberOfParcels' => max(1, $request->parcels),
@@ -546,11 +553,22 @@ class BostaProvider extends CarrierProvider implements ListsAreas, SchedulesPick
         if ($set !== null) {
             return $set;
         }
-        $locations = $this->lookup('bosta:pickup-locations:'.md5($this->setting('base_url').$this->setting('api_key')), 'pickup_locations', 'pickup-locations',
-            fn (array $json) => is_array($json['data']['list'] ?? null) ? array_values($json['data']['list']) : null);
-        $default = collect($locations)->first(fn ($l) => is_array($l) && ($l['isDefault'] ?? false)) ?? ($locations[0] ?? null);
+        $locations = $this->pickupLocations();
+        $default = collect($locations)->first(fn (PickupLocation $l) => $l->default) ?? $locations[0] ?? null;
 
-        return is_array($default) && isset($default['_id']) ? (string) $default['_id'] : throw CarrierException::refused('bosta pickup: no business location (Bosta → Settings → Locations)');
+        return $default->id ?? throw CarrierException::refused('bosta pickup: no business location (Bosta → Settings → Locations)');
+    }
+
+    /** The business locations added in Bosta (GET /pickup-locations, cached a day). */
+    public function pickupLocations(): array
+    {
+        $rows = $this->lookup('bosta:pickup-locations:'.md5($this->setting('base_url').$this->setting('api_key')), 'pickup_locations', 'pickup-locations',
+            fn (array $json) => is_array($json['data']['list'] ?? null) ? array_values($json['data']['list']) : null);
+
+        return array_values(array_map(
+            fn (array $row) => new PickupLocation((string) $row['_id'], (string) ($row['locationName'] ?? $row['_id']), (bool) ($row['isDefault'] ?? false)),
+            array_filter((array) $rows, fn ($row) => is_array($row) && isset($row['_id'])),
+        ));
     }
 
     private function auth(PendingRequest $request): PendingRequest

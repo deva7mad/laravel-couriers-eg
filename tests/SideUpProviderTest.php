@@ -49,7 +49,19 @@ class SideUpProviderTest extends TestCase
             && $r['weight'] === 1.5
             && str_starts_with($r['item_description'], 'FRAGILE')
             && $r['shipment_code'] === 'ORD-1-1'
-            && ! isset($r['courier']));
+            && array_intersect(['courier', 'pickup_area_id', 'pickup_phone', 'senderDetails'], array_keys($r->data())) === []);
+    }
+
+    public function test_a_chosen_pickup_person_and_area_go_with_the_booking(): void
+    {
+        $this->fakeDamiettaAreas();
+        Http::fake([self::API.'/order/store' => Http::response(['data' => ['order_id' => 1205060, 'shipment_code' => 'ORD-1-1'], 'status' => ['code' => 200, 'message' => null]])]);
+        $sender = ['name' => 'Second hub', 'phone' => '+201222222222', 'address' => '5 Port St', 'area' => 'Al Manakh', 'city' => 'Port Said', 'governorate' => 'Port Said'];
+
+        $this->sideup()->createShipment($this->request(locality: 'الزرقاء', sender: $sender, pickupLocationId: '311'));
+
+        Http::assertSent(fn (Request $r) => $r->url() === self::API.'/order/store'
+            && [$r['pickup_area_id'], $r['pickup_phone'], $r['senderDetails']] === [311, '01222222222', 'Second hub']);
     }
 
     public function test_a_town_sideup_does_not_list_goes_to_the_governorates_own_area_with_the_couriers_name(): void
@@ -149,7 +161,7 @@ class SideUpProviderTest extends TestCase
         ]])]);
     }
 
-    private function request(string $governorate = 'damietta', ?string $locality = null, ?string $courier = null): ShipmentRequest
+    private function request(string $governorate = 'damietta', ?string $locality = null, ?string $courier = null, ?array $sender = null, ?string $pickupLocationId = null): ShipmentRequest
     {
         return new ShipmentRequest(
             reference: 'ORD-1-1', receiverName: 'Layla', receiverPhone: '+201000000000', receiverSecondPhone: null, receiverEmail: null,
@@ -157,6 +169,7 @@ class SideUpProviderTest extends TestCase
             latitude: null, longitude: null, description: '2 × Vase', pieces: 2,
             cashOnDelivery: Money::of(47500, 'EGP'), declaredValue: Money::of(40000, 'EGP'), fragile: true, insure: true,
             waybillNote: 'FRAGILE - GLASS', locality: $locality, weightGrams: 1500, courier: $courier,
+            sender: $sender, pickupLocationId: $pickupLocationId,
         );
     }
 }

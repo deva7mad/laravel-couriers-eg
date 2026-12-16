@@ -344,6 +344,14 @@ $carrier->createShipment($request->with(destination: $area?->destination));
 
 J&T has no address lookup, so pass its `prov`/`city`/`area` names as the `destination` when you have them. J&T also gets the collection window (`collectFrom`/`collectUntil`, both or neither), the `network` setting (your J&T branch), and the open-before-accepting instruction at the start of `remark`, because its API has no field for it. It refuses a booking before sending anything when the sender is missing its name, phone, governorate, city, area or address.
 
+**Several pickup people or places.** The `sender` in the settings is the default. For one parcel, pass another with `sender: [...]` and the carrier's own id for the place with `pickupLocationId`:
+
+| Carrier | The person | The place |
+| --- | --- | --- |
+| J&T, and the others that print a sender | `sender` (name and phone) | `sender` (governorate, city, area, address) |
+| SideUp | `sender` (name and phone) | `pickupLocationId`: a SideUp area id; the street stays the account's |
+| Bosta | `PickupRequest` `contactName` / `contactPhone` | `pickupLocationId`: a business location already added in Bosta; also `PickupRequest::$locationId` and `findPickup($date, $locationId)`. `ListsPickupLocations::pickupLocations()` lists them |
+
 Costs come from the carriers that report them: `TrackingUpdate::$cost` (Bosta `shipmentFees`), `BookedShipment::$cost` (J&T `sumFreight`), and `ReportsCosts::costs()` (J&T `getWaybillInfo`). These are the carriers' own figures. They are not invoices.
 
 ## 🚚 Carriers

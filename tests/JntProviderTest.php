@@ -134,6 +134,20 @@ class JntProviderTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_parcel_handed_over_by_someone_else_carries_that_sender_instead_of_the_settings_one(): void
+    {
+        $this->configureOrders();
+        Http::fake([self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG3']])]);
+        $other = ['name' => 'Second hub', 'phone' => '+20 122 222 2222', 'address' => '5 Port St', 'area' => 'Al Manakh', 'city' => 'Port Said', 'governorate' => 'Port Said'];
+
+        app(CarrierManager::class)->carrier(Carrier::Jnt)->createShipment($this->request(sender: $other));
+
+        Http::assertSent(fn (Request $request) => json_decode($request['bizContent'], true)['sender'] === [
+            'name' => 'Second hub', 'mobile' => '01222222222', 'phone' => '01222222222', 'countryCode' => 'EGY',
+            'prov' => 'Port Said', 'city' => 'Port Said', 'area' => 'Al Manakh', 'street' => '5 Port St',
+        ]);
+    }
+
     public function test_costs_read_the_reference_freight_per_waybill(): void
     {
         $this->configureOrders();
@@ -162,14 +176,14 @@ class JntProviderTest extends TestCase
     }
 
     /** @param  array<string, string>|null  $destination */
-    private function request(bool $allowOpen = false, ?array $destination = null, ?CarbonImmutable $collectFrom = null, ?CarbonImmutable $collectUntil = null): ShipmentRequest
+    private function request(bool $allowOpen = false, ?array $destination = null, ?CarbonImmutable $collectFrom = null, ?CarbonImmutable $collectUntil = null, ?array $sender = null): ShipmentRequest
     {
         return new ShipmentRequest(
             reference: 'ORD-2', receiverName: 'Mona', receiverPhone: '+20 101 111 2222', receiverSecondPhone: null, receiverEmail: null,
             addressLine: '10 Abbas El Akkad', building: null, floor: null, apartment: null, area: null, city: 'Damietta', governorate: 'damietta',
             latitude: null, longitude: null, description: 'Handmade ceramic vase with a gold rim, large', pieces: 1,
             cashOnDelivery: Money::of(10000), declaredValue: Money::of(10000), fragile: true, waybillNote: 'FRAGILE',
-            locality: 'كفر سعد', allowOpen: $allowOpen, destination: $destination, collectFrom: $collectFrom, collectUntil: $collectUntil,
+            locality: 'كفر سعد', allowOpen: $allowOpen, destination: $destination, collectFrom: $collectFrom, collectUntil: $collectUntil, sender: $sender,
         );
     }
 }

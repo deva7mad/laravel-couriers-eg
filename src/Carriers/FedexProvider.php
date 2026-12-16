@@ -55,7 +55,7 @@ class FedexProvider extends CarrierProvider
 
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
         $weightKg = $request->weightGrams ? round($request->weightGrams / 1000, 2) : (float) $this->setting('default_weight');
         $flags = array_filter([$request->fragile ? 'FRAGILE' : '', $request->allowOpen ? 'OPEN BEFORE ACCEPTING' : '', trim($request->waybillNote)]);
         $package = array_filter([

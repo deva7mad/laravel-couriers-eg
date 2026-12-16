@@ -69,7 +69,7 @@ class NaqelProvider extends CarrierProvider
         $address = implode(', ', array_filter([$request->addressLine, $request->building, $request->floor, $request->apartment], fn ($v) => $v !== null && $v !== ''));
 
         $result = $this->call('create', 'CreateWaybillAlt', ['_ManifestShipmentDetailsAlt' => [
-            'ClientInfo' => $this->clientInfo(),
+            'ClientInfo' => $this->clientInfo($request),
             'ConsigneeInfoAlt' => [
                 'ConsigneeName' => mb_substr($request->receiverName, 0, 200),
                 'Email' => $request->receiverEmail,
@@ -211,13 +211,13 @@ class NaqelProvider extends CarrierProvider
     }
 
     /**
-     * ClientInformation: the account, and the pickup place (ClientAddress / ClientContact) from the sender settings.
+     * ClientInformation: the account, and the pickup place (ClientAddress / ClientContact): the booking's own sender, else the settings' one.
      *
      * @return array<string, mixed>
      */
-    private function clientInfo(): array
+    private function clientInfo(?ShipmentRequest $request = null): array
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $request ? $this->senderOf($request) : (array) ($this->settings['sender'] ?? []);
 
         return [
             'ClientAddress' => [

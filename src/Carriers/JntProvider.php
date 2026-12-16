@@ -52,7 +52,7 @@ class JntProvider extends CarrierProvider implements ReportsCosts
 
     public function createShipment(ShipmentRequest $request): BookedShipment
     {
-        $sender = $this->sender();
+        $sender = $this->sender($request);
         $town = $request->locality ?: ($request->area ?: $request->city);
         $receiver = array_filter([
             'name' => self::shorten($request->receiverName, 50),
@@ -139,9 +139,9 @@ class JntProvider extends CarrierProvider implements ReportsCosts
      *
      * @return array<string, string>
      */
-    private function sender(): array
+    private function sender(ShipmentRequest $request): array
     {
-        $sender = (array) ($this->settings['sender'] ?? []);
+        $sender = $this->senderOf($request);
         $missing = array_values(array_filter(['name', 'phone', 'governorate', 'city', 'area', 'address'], fn (string $key) => trim((string) ($sender[$key] ?? '')) === ''));
         if ($missing !== []) {
             throw CarrierException::refused('jnt create: the sender is incomplete, missing '.implode(', ', $missing));
