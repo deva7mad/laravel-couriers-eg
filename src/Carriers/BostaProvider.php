@@ -553,16 +553,29 @@ class BostaProvider extends CarrierProvider implements ListsAreas, ListsPickupLo
         if ($set !== null) {
             return $set;
         }
-        $locations = $this->pickupLocations();
+        $locations = $this->knownLocations();
         $default = collect($locations)->first(fn (PickupLocation $l) => $l->default) ?? $locations[0] ?? null;
 
         return $default->id ?? throw CarrierException::refused('bosta pickup: no business location (Bosta → Settings → Locations)');
     }
 
-    /** The business locations added in Bosta (GET /pickup-locations, cached a day). */
+    /** The business locations added in Bosta, asked for now: one added a minute ago is there. */
     public function pickupLocations(): array
     {
-        $rows = $this->lookup('bosta:pickup-locations:'.md5($this->setting('base_url').$this->setting('api_key')), 'pickup_locations', 'pickup-locations',
+        Cache::forget($this->locationsKey());
+
+        return $this->knownLocations();
+    }
+
+    private function locationsKey(): string
+    {
+        return 'bosta:pickup-locations:'.md5($this->setting('base_url').$this->setting('api_key'));
+    }
+
+    /** @return list<PickupLocation> GET /pickup-locations, cached a day */
+    private function knownLocations(): array
+    {
+        $rows = $this->lookup($this->locationsKey(), 'pickup_locations', 'pickup-locations',
             fn (array $json) => is_array($json['data']['list'] ?? null) ? array_values($json['data']['list']) : null);
 
         return array_values(array_map(
