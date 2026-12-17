@@ -15,5 +15,7 @@ final readonly class BookedShipment
         public ?string $labelUrl = null,
         /** what the carrier says the parcel will cost, when it says (J&T `sumFreight`: a reference amount, not an invoice) */
         public ?Money $cost = null,
+        /** the carrier's routing code its hubs sort by, when it gives one (J&T `sortingCode`): a label of your own must carry it */
+        public ?string $sortingCode = null,
     ) {}
 }
