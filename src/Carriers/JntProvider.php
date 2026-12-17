@@ -110,7 +110,8 @@ class JntProvider extends CarrierProvider implements ReportsCosts
         $freight = $response->json('data.sumFreight');
 
         // txlogisticId is what cancelOrder takes: kept as the external id
-        return new BookedShipment($request->reference, $billCode, null, is_numeric($freight) ? Money::fromDecimal((string) $freight, 'EGP') : null);
+        return new BookedShipment($request->reference, $billCode, null, is_numeric($freight) ? Money::fromDecimal((string) $freight, 'EGP') : null,
+            ((string) $response->json('data.sortingCode')) ?: null);
     }
 
     /**

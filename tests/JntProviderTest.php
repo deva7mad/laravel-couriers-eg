@@ -79,7 +79,7 @@ class JntProviderTest extends TestCase
     public function test_a_booking_carries_the_full_sender_the_resolved_destination_the_collection_window_and_the_branch(): void
     {
         $this->configureOrders(['couriers-eg.carriers.jnt.sandbox.network' => 'DMT001']);
-        Http::fake([self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG2', 'sumFreight' => '62.70']])]);
+        Http::fake([self::API.'/order/addOrder' => Http::response(['code' => '1', 'msg' => 'success', 'data' => ['billCode' => 'UEG2', 'sumFreight' => '62.70', 'sortingCode' => '20,C01-01,001']])]);
 
         $booked = app(CarrierManager::class)->carrier(Carrier::Jnt)->createShipment($this->request(
             allowOpen: true,
@@ -89,6 +89,7 @@ class JntProviderTest extends TestCase
         ));
 
         $this->assertSame(6270, $booked->cost?->minor);
+        $this->assertSame('20,C01-01,001', $booked->sortingCode);
         Http::assertSent(function (Request $request) {
             $biz = json_decode($request['bizContent'], true);
 
