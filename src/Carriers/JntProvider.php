@@ -182,8 +182,8 @@ class JntProvider extends CarrierProvider implements ReportsCosts
 
     public function getLabel(string $trackingNumber, ?string $externalId): ShippingLabel
     {
-        // printSize is required ("printSize not null"); 1 = the 100×150 mm label
-        $response = $this->call('label', 'order/printOrder', [...$this->business(), 'billCode' => $trackingNumber, 'printSize' => '1']);
+        // printSize is required ("printSize not null"); 1 = the 100×150 mm label. Without printCod = 1 the label says COD but not how much
+        $response = $this->call('label', 'order/printOrder', [...$this->business(), 'billCode' => $trackingNumber, 'printSize' => '1', 'printCod' => 1]);
         $pdf = base64_decode((string) $response->json('data.base64EncodeContent'), true);
         if ($pdf === false || $pdf === '') {
             throw $this->refused($response, 'label');

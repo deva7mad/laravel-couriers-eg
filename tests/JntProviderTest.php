@@ -73,7 +73,8 @@ class JntProviderTest extends TestCase
         $this->assertSame('UEG1', $booked->trackingNumber);
         $this->assertSame('%PDF-1.4', $label->contents);
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/order/addOrder') && json_decode($request['bizContent'], true)['payType'] === 'PP_PM');
-        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/order/printOrder') && json_decode($request['bizContent'], true)['printSize'] === '1');
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/order/printOrder') && json_decode($request['bizContent'], true)['printSize'] === '1'
+            && json_decode($request['bizContent'], true)['printCod'] === 1);
     }
 
     public function test_a_booking_carries_the_full_sender_the_resolved_destination_the_collection_window_and_the_branch(): void
