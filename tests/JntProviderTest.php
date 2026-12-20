@@ -5,11 +5,14 @@ namespace Deva7mad\LaravelCouriersEg\Tests;
 use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\CarrierManager;
 use Deva7mad\LaravelCouriersEg\Carriers\BostaProvider;
+use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
 use Deva7mad\LaravelCouriersEg\Enums\Carrier;
+use Deva7mad\LaravelCouriersEg\Enums\TrackingStatus;
 use Deva7mad\LaravelCouriersEg\Exceptions\CarrierException;
 use Deva7mad\LaravelCouriersEg\Money;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -163,6 +166,47 @@ class JntProviderTest extends TestCase
 
         $this->assertSame(['UEG1' => 7050, 'UEG2' => 5500], array_map(fn ($money) => $money->minor, $costs));
         Http::assertSent(fn (Request $request) => json_decode($request['bizContent'], true)['waybillNos'] === ['UEG1', 'UEG2', 'UEG3']);
+    }
+
+    /** The trace as J&T Egypt sends it live (2026-12-20): newest first, each scan naming its branch and where it is. */
+    public function test_the_trace_tells_the_whole_route_oldest_first_each_step_with_its_branchs_place(): void
+    {
+        Http::fake([self::API.'/logistics/trace' => Http::response(['code' => '1', 'msg' => 'success', 'data' => [['billCode' => 'JT1', 'details' => [
+            ['scanTime' => '2026-12-20 08:59:58', 'scanTypeCode' => 92, 'scanNetworkName' => 'GI-Imbaba BR', 'scanNetworkProvince' => 'الجيزة', 'scanNetworkCity' => 'إمبابة'],
+            ['scanTime' => '2026-12-19 10:39:56', 'scanTypeCode' => 110, 'scanNetworkName' => 'GI-Haram BR', 'probleDescription' => 'Abnormal parcelScan,310,Three-segment code error,'],
+            ['scanTime' => '2026-12-17 18:51:11', 'scanTypeCode' => 10, 'scanNetworkProvince' => 'دمياط', 'scanNetworkCity' => 'دمياط'],
+            ['scanTime' => '2026-12-17 16:00:00', 'scanTypeCode' => 1],
+        ]]]])]);
+        $jnt = app(CarrierManager::class)->carrier(Carrier::Jnt);
+
+        $route = $jnt->history('JT1', null);
+
+        $this->assertInstanceOf(TracksHistory::class, $jnt);
+        $this->assertSame(['1', '10', '110', '92'], array_map(fn ($step) => $step->carrierStatus, $route));
+        $this->assertSame([null, 'دمياط', 'GI-Haram BR', 'إمبابة، الجيزة'], array_map(fn ($step) => $step->location, $route));
+        $this->assertSame('Abnormal parcelScan,310,Three-segment code error,', $route[2]->note);
+        $latest = $jnt->track('JT1', null);
+        $this->assertSame(['92', 'إمبابة، الجيزة'], [$latest->carrierStatus, $latest->location]);
+    }
+
+    public function test_a_push_carries_each_scans_place_too(): void
+    {
+        $push = HttpRequest::create('/webhook', 'POST', ['bizContent' => json_encode(['billCode' => 'JT1', 'details' => [
+            ['scanTime' => '2026-12-20 03:27:25', 'scanTypeCode' => 50, 'scanNetworkName' => '10thRamadanCityHub', 'scanNetworkProvince' => 'الشرقية', 'scanNetworkCity' => 'مدينة العاشر من رمضان'],
+        ]])]);
+
+        $updates = app(CarrierManager::class)->carrier(Carrier::Jnt)->parseWebhook($push);
+
+        $this->assertSame([['50', 'مدينة العاشر من رمضان، الشرقية']], array_map(fn ($update) => [$update->carrierStatus, $update->location], $updates));
+    }
+
+    public function test_a_parcel_without_scans_yet_is_created_with_an_empty_route(): void
+    {
+        Http::fake([self::API.'/logistics/trace' => Http::response(['code' => '1', 'msg' => 'success', 'data' => [['billCode' => 'JT1', 'details' => []]]])]);
+        $jnt = app(CarrierManager::class)->carrier(Carrier::Jnt);
+
+        $this->assertSame([], $jnt->history('JT1', null));
+        $this->assertSame(TrackingStatus::Created, $jnt->track('JT1', null)->status);
     }
 
     /** @param  array<string, mixed>  $more */
