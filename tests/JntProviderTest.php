@@ -183,21 +183,22 @@ class JntProviderTest extends TestCase
 
         $this->assertInstanceOf(TracksHistory::class, $jnt);
         $this->assertSame(['1', '10', '110', '92'], array_map(fn ($step) => $step->carrierStatus, $route));
-        $this->assertSame([null, 'دمياط', 'GI-Haram BR', 'إمبابة، الجيزة'], array_map(fn ($step) => $step->location, $route));
+        $this->assertSame([null, 'دمياط', 'GI-Haram BR', 'الجيزة'], array_map(fn ($step) => $step->location, $route));
         $this->assertSame('Abnormal parcelScan,310,Three-segment code error,', $route[2]->note);
         $latest = $jnt->track('JT1', null);
-        $this->assertSame(['92', 'إمبابة، الجيزة'], [$latest->carrierStatus, $latest->location]);
+        $this->assertSame(['92', 'الجيزة'], [$latest->carrierStatus, $latest->location]);
     }
 
     public function test_a_push_carries_each_scans_place_too(): void
     {
         $push = HttpRequest::create('/webhook', 'POST', ['bizContent' => json_encode(['billCode' => 'JT1', 'details' => [
             ['scanTime' => '2026-12-20 03:27:25', 'scanTypeCode' => 50, 'scanNetworkName' => '10thRamadanCityHub', 'scanNetworkProvince' => 'الشرقية', 'scanNetworkCity' => 'مدينة العاشر من رمضان'],
+            ['scanTime' => '2026-12-20 09:00:00', 'scanTypeCode' => 92, 'scanNetworkName' => 'MA-Mansoura DC', 'scanNetworkCity' => 'المنصورة'],
         ]])]);
 
         $updates = app(CarrierManager::class)->carrier(Carrier::Jnt)->parseWebhook($push);
 
-        $this->assertSame([['50', 'مدينة العاشر من رمضان، الشرقية']], array_map(fn ($update) => [$update->carrierStatus, $update->location], $updates));
+        $this->assertSame([['50', 'الشرقية'], ['92', 'المنصورة']], array_map(fn ($update) => [$update->carrierStatus, $update->location], $updates));
     }
 
     public function test_a_parcel_without_scans_yet_is_created_with_an_empty_route(): void

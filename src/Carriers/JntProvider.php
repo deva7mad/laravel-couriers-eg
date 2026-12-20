@@ -41,8 +41,8 @@ use Illuminate\Http\Request;
  * collectFrom/collectUntil, both or neither. Opening: no documented field, so the instruction leads `remark`.
  * Field limits (create docs): itemName 30, item desc 100, remark 200, mobile/phone 11; text is shortened on a word.
  * Place: every scan names the J&T branch that made it (`scanNetworkName`, "GI-Imbaba BR") and where that branch is,
- * in Arabic (`scanNetworkCity` "إمبابة", `scanNetworkProvince` "الجيزة"); TrackingUpdate::$location is the city and
- * province, else the branch's name. Pushes and the trace send the same scan fields.
+ * in Arabic (`scanNetworkCity` "إمبابة", `scanNetworkProvince` "الجيزة"); TrackingUpdate::$location is the province,
+ * else the city, else the branch's name. Pushes and the trace send the same scan fields.
  * Cost: create answers `sumFreight` and getWaybillInfo `totalFreight`/`freight`, both J&T's reference amounts.
  * `weight` (kg) is the parcel's (ShipmentRequest::weightGrams); the `default_weight` setting stands in when there is none.
  * Without J&T API access, set `by_hand` and the manager builds ManualProvider instead (quotes still work).
@@ -281,20 +281,16 @@ class JntProvider extends CarrierProvider implements ReportsCosts, TracksHistory
     }
 
     /**
-     * Where the scan happened: the branch's city and province ("إمبابة، الجيزة"; one name when they are the same),
-     * else the branch's own name ("GI-Imbaba BR"), else nothing.
+     * Where the scan happened: the branch's province ("الجيزة"), else its city, else the branch's own name
+     * ("GI-Imbaba BR"), else nothing.
      *
      * @param  array<string, mixed>  $scan
      */
     private static function place(array $scan): ?string
     {
         $text = fn (string $key): string => is_scalar($scan[$key] ?? null) ? trim((string) $scan[$key]) : '';
-        $names = array_values(array_unique(array_filter([$text('scanNetworkCity'), $text('scanNetworkProvince')])));
-        if ($names !== []) {
-            return implode('، ', $names);
-        }
 
-        return $text('scanNetworkName') ?: null;
+        return ($text('scanNetworkProvince') ?: $text('scanNetworkCity') ?: $text('scanNetworkName')) ?: null;
     }
 
     /**
