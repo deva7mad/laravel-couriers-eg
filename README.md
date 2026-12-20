@@ -316,7 +316,7 @@ Event::listen(function (TrackingUpdated $event) {
 
 A push with a wrong signature or secret gets a `401` before anything is parsed. Carriers without webhooks are polled with `track()`, for example from a scheduled command.
 
-A carrier that tells a parcel's whole route implements `TracksHistory` (Bosta today): every status it went through, oldest first, with the time and the hub when the carrier names one. The last entry is where the parcel is now, so one call stands in for `track()`:
+A carrier that tells a parcel's whole route implements `TracksHistory` (Bosta and J&T): every status it went through, oldest first, with the time and the place when the carrier names one (Bosta's hub; J&T's branch city and province, "إمبابة، الجيزة"). The last entry is where the parcel is now, so one call stands in for `track()`:
 
 ```php
 use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;

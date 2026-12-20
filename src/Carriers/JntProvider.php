@@ -4,6 +4,7 @@ namespace Deva7mad\LaravelCouriersEg\Carriers;
 
 use Carbon\CarbonImmutable;
 use Deva7mad\LaravelCouriersEg\Contracts\ReportsCosts;
+use Deva7mad\LaravelCouriersEg\Contracts\TracksHistory;
 use Deva7mad\LaravelCouriersEg\Data\BookedShipment;
 use Deva7mad\LaravelCouriersEg\Data\ShipmentRequest;
 use Deva7mad\LaravelCouriersEg\Data\ShippingLabel;
@@ -39,11 +40,14 @@ use Illuminate\Http\Request;
  * (setting) is the J&T branch we work with. Collection: sendStartTime/sendEndTime from ShipmentRequest's
  * collectFrom/collectUntil, both or neither. Opening: no documented field, so the instruction leads `remark`.
  * Field limits (create docs): itemName 30, item desc 100, remark 200, mobile/phone 11; text is shortened on a word.
+ * Place: every scan names the J&T branch that made it (`scanNetworkName`, "GI-Imbaba BR") and where that branch is,
+ * in Arabic (`scanNetworkCity` "إمبابة", `scanNetworkProvince` "الجيزة"); TrackingUpdate::$location is the city and
+ * province, else the branch's name. Pushes and the trace send the same scan fields.
  * Cost: create answers `sumFreight` and getWaybillInfo `totalFreight`/`freight`, both J&T's reference amounts.
  * `weight` (kg) is the parcel's (ShipmentRequest::weightGrams); the `default_weight` setting stands in when there is none.
  * Without J&T API access, set `by_hand` and the manager builds ManualProvider instead (quotes still work).
  */
-class JntProvider extends CarrierProvider implements ReportsCosts
+class JntProvider extends CarrierProvider implements ReportsCosts, TracksHistory
 {
     private const PASSWORD_SALT = 'jadada236t2';
 
@@ -194,13 +198,18 @@ class JntProvider extends CarrierProvider implements ReportsCosts
 
     public function track(string $trackingNumber, ?string $externalId): TrackingUpdate
     {
-        $response = $this->call('track', 'logistics/trace', ['billCodes' => $trackingNumber]);
-        $latest = collect((array) ($response->json('data.0.details') ?? []))->sortByDesc('scanTime')->first();
-        if ($latest === null) {
-            return new TrackingUpdate($trackingNumber, '', TrackingStatus::Created);
-        }
+        $route = $this->history($trackingNumber, $externalId);
 
-        return $this->update($trackingNumber, $latest);
+        return $route === [] ? new TrackingUpdate($trackingNumber, '', TrackingStatus::Created) : $route[array_key_last($route)];
+    }
+
+    /** The trace lists every scan the parcel had, so one call tells the whole route, oldest first. */
+    public function history(string $trackingNumber, ?string $externalId): array
+    {
+        $response = $this->call('track', 'logistics/trace', ['billCodes' => $trackingNumber]);
+
+        return collect((array) ($response->json('data.0.details') ?? []))->filter(fn ($scan) => is_array($scan))
+            ->sortBy('scanTime')->map(fn (array $scan) => $this->update($trackingNumber, $scan))->values()->all();
     }
 
     public function cancel(string $trackingNumber, ?string $externalId): void
@@ -267,7 +276,25 @@ class JntProvider extends CarrierProvider implements ReportsCosts
         $time = isset($scan['scanTime']) ? rescue(fn () => CarbonImmutable::parse((string) $scan['scanTime']), null, false) : null;
 
         return new TrackingUpdate($billCode, $code, self::mapStatus($code), $time, "{$billCode}:{$code}:".($scan['scanTime'] ?? ''),
-            isset($scan['probleDescription']) ? mb_substr((string) $scan['probleDescription'], 0, 200) : null);
+            isset($scan['probleDescription']) ? mb_substr((string) $scan['probleDescription'], 0, 200) : null,
+            self::place($scan));
+    }
+
+    /**
+     * Where the scan happened: the branch's city and province ("إمبابة، الجيزة"; one name when they are the same),
+     * else the branch's own name ("GI-Imbaba BR"), else nothing.
+     *
+     * @param  array<string, mixed>  $scan
+     */
+    private static function place(array $scan): ?string
+    {
+        $text = fn (string $key): string => is_scalar($scan[$key] ?? null) ? trim((string) $scan[$key]) : '';
+        $names = array_values(array_unique(array_filter([$text('scanNetworkCity'), $text('scanNetworkProvince')])));
+        if ($names !== []) {
+            return implode('، ', $names);
+        }
+
+        return $text('scanNetworkName') ?: null;
     }
 
     /**
